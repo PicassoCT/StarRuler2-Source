@@ -47,6 +47,7 @@ restricted local:
 
 restricted remote:
 	void applyPaintedFormation(string templateData);
+	void flyFormation(string route, string travel, string arrival, vec3d exitLook);
 	void addGotoOrder(Object& target, bool append = false);
 	void addAttackOrder(Object& target, bool append = false);
 	void addAbilityOrder(int abilityId, vec3d target, bool append = false);

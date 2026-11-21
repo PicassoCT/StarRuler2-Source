@@ -14,6 +14,22 @@ Blind Mind Studios has been inactive for a few years now, so we decided to
 open-source the game as a whole and allow anyone interested in how its engine works
 to tinker with it.
 
+## Flying a formation order
+Select a mobile flagship in the galaxy view and click **Formations** in its ship panel.
+Choose **On the move** or **On arrival**, select a support design, and paint its
+positions with the left mouse button. The right button erases. Scroll through
+the cross sections from aft to fore. The small oblique view shows all slices together.
+Give a layout a name and click **Save** to use it again. **Load** puts the chosen
+preset into the active phase. Support designs without painted positions use the
+normal fleet arrangement for that phase.
+
+Choose **Fly command path** to start at the flagship. Move the first-person cursor
+with **WASD**, use **Q/E** to descend or ascend, hold **Shift** to boost, and
+steer with the mouse. Look in the desired arrival direction and press **Enter**
+to issue the order. **Esc** returns to the painter. The flagship follows the
+recorded curve with its escorts facing along the flight path, then takes up the
+arrival formation facing the last view direction.
+
 ## Building the Game
 The Star Ruler 2.exe contained in the main folder is just a launcher. To run
 the game you will need to build the binary for your platform from source.

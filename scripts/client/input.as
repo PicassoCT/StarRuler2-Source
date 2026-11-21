@@ -24,6 +24,7 @@ import Object@ get_uiObject() from "obj_selection";
 import void updateHoveredObject() from "obj_selection";
 import bool objectKeyEvent(int key, bool pressed) from "commands";
 import void switchToTab(int pos) from "tabs.tabbar";
+import bool formationEditorOpen() from "tabs.GalaxyTab";
 import bool tabEscape() from "tabs.tabbar";
 import double getAverageElevation() from "navigation.elevation";
 
@@ -380,7 +381,7 @@ GuiEvent joyGuiEvent;
 vec3d lastAIFocus;
 
 void tick(double time) {
-	if(game_state != GS_Game)
+	if(game_state != GS_Game || formationEditorOpen())
 		return;
 	
 	if(FollowAI.value != 0) {

@@ -16,6 +16,10 @@ class SplineCamera {
 			if(t >= 1.0) direction *= -1.0;
 			if(direction.lengthSQ < 1e-12) direction = d-a;
 		}
+		setPose(eye, direction, upHint);
+	}
+
+	void setPose(const vec3d& eye, vec3d direction, const vec3d& upHint) {
 		if(direction.lengthSQ >= 1e-12) {
 			direction.normalize();
 			vec3d desiredUp = upHint - direction*direction.dot(upHint);

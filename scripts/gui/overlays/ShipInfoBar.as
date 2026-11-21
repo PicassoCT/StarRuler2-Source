@@ -1,4 +1,5 @@
 import overlays.InfoBar;
+import void openFormationPainter(Ship@ leader) from "tabs.GalaxyTab";
 import elements.BaseGuiElement;
 import elements.Gui3DObject;
 import elements.GuiText;
@@ -145,6 +146,7 @@ class ShipInfoBar : InfoBar {
 		strengthLabel.text = locale::STRENGTH;
 		strengthLabel.stroke = colors::Black;
 
+		@formationButton = GuiButton(this, Alignment(Left+8, Bottom-102, Left+125, Bottom-74), locale::SHIP_FORMATIONS);
 		@groupBox = GuiSkinElement(this, Alignment(Left+206, Bottom-34, Right-22, Bottom-5), SS_PlainOverlay);
 		@groupdisp = GuiGroupDisplay(groupBox, Alignment(Left+3, Top+4, Right-3, Bottom));
 		groupdisp.horizAlign = 0.0;
@@ -213,6 +215,7 @@ class ShipInfoBar : InfoBar {
 
 	void set(Object@ obj) override {
 		@ship = cast<Ship>(obj);
+		formationButton.visible = ship.hasLeaderAI && ship.owner is playerEmpire && obj.hasMover;
 		bpdisp.display(ship);
 
 		setExpanded(SHIP_INFOBAR_EXPANDED);
@@ -277,6 +280,7 @@ class ShipInfoBar : InfoBar {
 	bool onGuiEvent(const GuiEvent& evt) override {
 		switch(evt.type) {
 			case GUI_Clicked:
+				if(evt.caller is formationButton) { openFormationPainter(ship); return true; }
 				if(evt.caller is groupdisp) {
 					if(groupdisp.hovered == 0) {
 						selectObject(groupdisp.leader);

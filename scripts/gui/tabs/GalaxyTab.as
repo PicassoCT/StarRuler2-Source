@@ -4,6 +4,7 @@ import systems;
 import obj_selection;
 import overlays.Popup;
 import overlays.InfoBar;
+from overlays.FormationPainter import FormationView, createPainter;
 from overlays.PlanetPopup import PlanetPopup;
 from overlays.ShipPopup import ShipPopup;
 from overlays.OrbitalPopup import OrbitalPopup;
@@ -89,6 +90,7 @@ class PopupRoot : BaseGuiElement {
 	IGuiElement@ elementFromPosition(const vec2i& pos) {
 		IGuiElement@ ele;
 		GalaxyTab@ tab = cast<GalaxyTab>(Parent);
+		if(tab.painter !is null) return tab.painter.elementFromPosition(pos);
 		if(tab.infoBar !is null && tab.infoBar.visible) {
 			IGuiElement@ ele = tab.infoBar.elementFromPosition(pos);
 			if(ele !is null)
@@ -129,6 +131,7 @@ class PopupRoot : BaseGuiElement {
 
 	void draw() {
 		GalaxyTab@ tab = cast<GalaxyTab>(Parent);
+		if(tab.painter !is null) { tab.painter.draw(); return; }
 		if(tab.quickbar !is null && tab.quickbar.visible)
 			tab.quickbar.draw();
 		for(uint i = 0, cnt = tab.popups.length; i < cnt; ++i)
@@ -166,6 +169,7 @@ class GalaxyTab : Tab {
 	InfoBar@ infoBar;
 	Quickbar@ quickbar;
 	GalaxyOverlay@ overlay;
+	FormationView@ painter;
 	ActionBar@ actionBar;
 
 	Object@ pressedObject;
@@ -237,6 +241,7 @@ class GalaxyTab : Tab {
 	}
 
 	void hide() {
+		if(painter !is null) { painter.close(); @painter=null; }
 		@activeCamera = null;
 		hideTargeting();
 		hideNotifications();
@@ -325,18 +330,23 @@ class GalaxyTab : Tab {
 		return null;
 	}
 
+	Camera@ viewCamera() {
+		if(painter !is null && painter.view !is null) return painter.view;
+		return cam.camera;
+	}
+
 	void preRender(double time) {
-		cam.animate(time);
-		updateRenderCamera(cam.camera);
+		if(painter is null) cam.animate(time);
+		updateRenderCamera(viewCamera());
 	}
 
 	//Render the entire world
 	void render(double time) {
 		//Render the scene
 		if(!hide_ui)
-			prepareRender(cam.camera, recti(0, int(78.0 * uiScale), windowSize.width, windowSize.height));
+			prepareRender(viewCamera(), recti(0, int(78.0 * uiScale), windowSize.width, windowSize.height));
 		else
-			prepareRender(cam.camera);
+			prepareRender(viewCamera());
 		renderWorld();
 	}
 
@@ -550,6 +560,11 @@ class GalaxyTab : Tab {
 
 		if(!visible)
 			return;
+
+		if(painter !is null) {
+			if(!painter.isOpen() || !painter.update(time)) { painter.close(); @painter=null; }
+			else return;
+		}
 
 		//Update currently viewing system
 		systemTimer -= time;
@@ -1009,4 +1024,17 @@ void resetInfoBar() {
 
 void postReload(Message& msg) {
 	resetGalaxyTabs();
+}
+
+bool formationEditorOpen() {
+	GalaxyTab@ tab = cast<GalaxyTab>(ActiveTab);
+	return tab !is null && tab.painter !is null;
+}
+
+void openFormationPainter(Ship@ leader) {
+	GalaxyTab@ tab = cast<GalaxyTab>(ActiveTab);
+	if(tab is null || leader is null || leader.owner !is playerEmpire || !leader.hasLeaderAI) return;
+	tab.closeOverlay();
+	if(tab.painter !is null) tab.painter.close();
+	@tab.painter = createPainter(tab.popupRoot,leader,tab.cam.camera);
 }

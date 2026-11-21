@@ -1,5 +1,7 @@
 import orders.Order;
 import formation_paint;
+import flight_path;
+from orders.PaintedFlightOrder import PaintedFlightOrder;
 from orders.GotoOrder import GotoOrder;
 from orders.MoveOrder import MoveOrder;
 from orders.AttackOrder import AttackOrder;
@@ -63,6 +65,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	bool formationDelta = false;
 	PaintLayout@ paint;
 	bool paintDirty = false;
+	bool resetUnpainted = false;
 
 	Object@[] supports;
 	GroupData@[] groupData;
@@ -217,6 +220,9 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 				case OT_Fling:
 					@ord = FlingOrder(msg);
 				break;
+				case OT_PaintedFlight:
+					@ord = PaintedFlightOrder(msg);
+				break;
 				case OT_Move:
 					@ord = MoveOrder(msg);
 				break;
@@ -359,6 +365,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		if(!layout.decode(templateData)) return;
 		@paint = layout;
 		paintDirty = true;
+		resetUnpainted = true;
 	}
 
 	void assignPaint(Object& obj) {
@@ -368,6 +375,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		for(uint i=0; i<volume.length; ++i)
 			if(volume[i] != 0) slots[volume[i]].insertLast(i);
 
+		double radius = getFormationRadius(obj);
+		if(resetUnpainted) formation.reset(obj.radius + 2.0, radius);
 		array<array<Ship@>> groups(slots.length);
 		for(uint i=0; i<supports.length; ++i) {
 			Ship@ ship = cast<Ship>(supports[i]);
@@ -375,9 +384,12 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			const Design@ design = ship.blueprint.design;
 			if(design is null || design.hasTag(ST_Satellite)) continue;
 			int id = paint.typeFor(paintDesignName(design));
-			if(id > 0 && slots[id].length != 0) groups[id].insertLast(ship);
+			if(id > 0 && slots[id].length != 0)
+				groups[id].insertLast(ship);
+			else if(resetUnpainted)
+				ship.formationDest.xyz = formation.getNext(ship);
 		}
-		double radius = getFormationRadius(obj);
+		resetUnpainted = false;
 		for(uint id=1; id<groups.length; ++id) {
 			uint count = groups[id].length, size = slots[id].length;
 			for(uint i=0; i<count; ++i) {
@@ -1314,6 +1326,20 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	void insertMoveOrder(Object& obj, vec3d pos, uint index) {
 		quaterniond facing = quaterniond_fromVecToVec(vec3d_front(), pos - obj.position);
 		insertOrder(obj, MoveOrder(pos, facing), index);
+		obj.wake();
+	}
+
+	void flyFormation(Object& obj, string data, string travel, string arrival, vec3d look) {
+		if(!obj.isShip || !obj.hasMover || obj.maxAcceleration <= 0
+				|| !(look.lengthSQ > 0.0001 && look.lengthSQ < 4.0)) return;
+		FlightPath road;
+		PaintLayout moving, stationary;
+		if(!road.decode(data) || !moving.decode(travel) || !stationary.decode(arrival)) return;
+		if(obj.owner.ForbidDeepSpace != 0) {
+			for(uint i=0; i<road.points.length; ++i)
+				if(getRegion(road.points[i]) is null) return;
+		}
+		addOrder(obj, PaintedFlightOrder(road,travel,arrival,look),false);
 		obj.wake();
 	}
 
