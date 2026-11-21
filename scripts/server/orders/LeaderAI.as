@@ -1,4 +1,5 @@
 import orders.Order;
+import formation_paint;
 from orders.GotoOrder import GotoOrder;
 from orders.MoveOrder import MoveOrder;
 from orders.AttackOrder import AttackOrder;
@@ -60,6 +61,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 	Formation@ formation = IntersperseFormation();
 	bool formationDelta = false;
+	PaintLayout@ paint;
+	bool paintDirty = false;
 
 	Object@[] supports;
 	GroupData@[] groupData;
@@ -271,6 +274,14 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			msg >> FreeRaiding;
 			msg >> RaidRange;
 		}
+		if(msg >= SV_0164) {
+			string data;
+			msg >> data;
+			if(data.length != 0) {
+				PaintLayout layout;
+				if(layout.decode(data)) @paint = layout;
+			}
+		}
 	}
 
 	double get_GhostHP() const {
@@ -337,6 +348,56 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 		msg << FreeRaiding;
 		msg << RaidRange;
+		msg << (paint is null ? "" : paint.encode());
+	}
+
+	// One restricted order installs the template on the authoritative fleet.
+	// The mover already replicates the resulting three-axis offsets to clients.
+	void applyPaintedFormation(Object& obj, string templateData) {
+		if(!obj.isShip) return;
+		PaintLayout layout;
+		if(!layout.decode(templateData)) return;
+		@paint = layout;
+		paintDirty = true;
+	}
+
+	void assignPaint(Object& obj) {
+		array<int> volume;
+		paint.fill(volume);
+		array<array<int>> slots(paint.types.length+1);
+		for(uint i=0; i<volume.length; ++i)
+			if(volume[i] != 0) slots[volume[i]].insertLast(i);
+
+		array<array<Ship@>> groups(slots.length);
+		for(uint i=0; i<supports.length; ++i) {
+			Ship@ ship = cast<Ship>(supports[i]);
+			if(ship is null || !ship.valid) continue;
+			const Design@ design = ship.blueprint.design;
+			if(design is null || design.hasTag(ST_Satellite)) continue;
+			int id = paint.typeFor(paintDesignName(design));
+			if(id > 0 && slots[id].length != 0) groups[id].insertLast(ship);
+		}
+		double radius = getFormationRadius(obj);
+		for(uint id=1; id<groups.length; ++id) {
+			uint count = groups[id].length, size = slots[id].length;
+			for(uint i=0; i<count; ++i) {
+				Ship@ ship = groups[id][i];
+				uint slot = uint((double(i)+0.5)*size/count);
+				vec3d offset = paint.cellPoint(slots[id][slot]);
+				if(count > size) {
+					// Distribute ships sharing a voxel within its cell.
+					double phase = double(i)*2.3999632297;
+					double h = (double(i%17)+0.5)/8.5-1.0;
+					double r = sqrt(1.0-h*h)*PAINT_STEP*0.45;
+					offset += vec3d(cos(phase)*r,h*PAINT_STEP*0.45,sin(phase)*r);
+				}
+				if(offset.lengthSQ < 0.000001) offset = vec3d_up(0.001);
+				double separation = min(radius, obj.radius + ship.radius + 1.0);
+				offset.length = clamp(offset.length*radius, separation, radius);
+				ship.formationDest.xyz = offset;
+			}
+		}
+		paintDirty = false;
 	}
 
 	float getFleetEffectiveness() const {
@@ -1536,9 +1597,12 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 						ship.formationDest.xyz = formation.getNext(supports[i]);
 				}
 				formationDelta = false;
+				paintDirty = true;
 			}
 			compEngageRange(obj);
 		}
+
+		if(paintDirty && paint !is null) assignPaint(obj);
 
 		//Register anything that can hold support ships
 		if(registered != (supplyCapacity > 0 || obj.isShip)) {
@@ -2361,6 +2425,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		}
 
 		supports.insertLast(support);
+		paintDirty = true;
 		support.completeRegisterLeader(obj);
 
 		if(node !is null && supports.length == 1)
@@ -2384,6 +2449,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			return;
 
 		supports.removeAt(index);
+		paintDirty = true;
 		Ship@ othership = cast<Ship>(support);
 		if(othership !is null) {
 			const Design@ design = othership.blueprint.design;

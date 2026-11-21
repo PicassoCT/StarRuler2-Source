@@ -1,6 +1,6 @@
 #section menu
 void preInit() {
-	MP_VERSION = 81;
+	MP_VERSION = 82;
 }
 #section all
 

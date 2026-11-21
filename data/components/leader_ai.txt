@@ -46,6 +46,7 @@ restricted local:
 	safe bool get_allowFillFrom() const;
 
 restricted remote:
+	void applyPaintedFormation(string templateData);
 	void addGotoOrder(Object& target, bool append = false);
 	void addAttackOrder(Object& target, bool append = false);
 	void addAbilityOrder(int abilityId, vec3d target, bool append = false);
