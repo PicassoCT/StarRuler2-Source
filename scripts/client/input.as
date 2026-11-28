@@ -24,6 +24,7 @@ import Object@ get_uiObject() from "obj_selection";
 import void updateHoveredObject() from "obj_selection";
 import bool objectKeyEvent(int key, bool pressed) from "commands";
 import void switchToTab(int pos) from "tabs.tabbar";
+import bool formationEditorOpen() from "tabs.GalaxyTab";
 import bool tabEscape() from "tabs.tabbar";
 import double getAverageElevation() from "navigation.elevation";
 
@@ -382,6 +383,16 @@ vec3d lastAIFocus;
 void tick(double time) {
 	if(game_state != GS_Game)
 		return;
+	if(formationEditorOpen()) {
+		// The modal editor consumes releases of keys held before it opened.
+		// Clear their overview state so returning cannot leave the camera drifting.
+		for(uint i=0; i<worldMove.length; ++i) worldMove[i]=0;
+		for(uint i=0; i<zoom.length; ++i) zoom[i]=0;
+		for(uint i=0; i<edgePanTimers.length; ++i) edgePanTimers[i]=0.0;
+		doingBoxSelect=false;
+		dragArea=vec2i();
+		return;
+	}
 	
 	if(FollowAI.value != 0) {
 		vec3d to = playerEmpire.aiFocus;

@@ -1,0 +1,34 @@
+name: Formation regression tests
+
+on:
+  push:
+    branches: [feature/formation-painter]
+    paths:
+      - 'scripts/**'
+      - 'tests/formation/**'
+      - 'source/angelscript/**'
+      - 'source/as_addons/**'
+      - 'source/util/include/**'
+      - 'source/rapidjson/**'
+      - '.github/workflows/formation-tests.yml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'tests/formation/**'
+      - 'source/angelscript/**'
+      - 'source/as_addons/**'
+      - 'source/util/include/**'
+      - 'source/rapidjson/**'
+      - '.github/workflows/formation-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  formation-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute production AngelScript regression tests
+        run: python3 tests/formation/run.py
