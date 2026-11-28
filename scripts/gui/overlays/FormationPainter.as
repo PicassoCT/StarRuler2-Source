@@ -49,6 +49,9 @@ class Painter : BaseGuiElement, FormationView {
 	FlightPath road;
 	bool flying = false;
 	bool needsMovement = false;
+	bool pathTooDense = false;
+	bool recenterFlight = false;
+	vec2i previousMouse;
 	vec3d cursor;
 	array<bool> held(6,false);
 	double sampleSpacing = 1;
@@ -80,6 +83,7 @@ class Painter : BaseGuiElement, FormationView {
 		@presets = GuiDropdown(tools,recti_area(8,157,132,28));
 		@loadButton = GuiButton(tools,recti_area(144,157,73,28),"Load");
 		@hint = GuiText(tools,recti_area(8,197,209,52),"Paint with LMB. Erase with RMB.\nScroll to change slice.");
+		hint.wordWrap = true;
 		@flightButton = GuiButton(tools,recti_area(8,252,209,32),"Fly command path");
 		@closeButton = GuiButton(tools,recti_area(8,295,209,30),"Close");
 		refreshPresets();
@@ -110,7 +114,11 @@ class Painter : BaseGuiElement, FormationView {
 
 	Camera@ get_view() { if(flying) return pilot.camera; return null; }
 	bool isOpen() { return parent !is null; }
-	void close() { remove(); }
+	void close() {
+		if(flying) endFlight(false);
+		if(isAncestorOf(getGuiFocus())) setGuiFocus(parent);
+		remove();
+	}
 	bool objectInteraction(Object& obj, uint button, bool dbl) { return true; }
 
 	int side() const { return clamp((min(size.x-265,size.y-82))/PAINT_SIDE,8,46); }
@@ -138,7 +146,7 @@ class Painter : BaseGuiElement, FormationView {
 	bool onMouseEvent(const MouseEvent& e, IGuiElement@ source) override {
 		if(flying) return true;
 		if(e.type == MET_Button_Up) { lastCell=-1; return true; }
-		if(tools.absolutePosition.isWithin(mousePos)) { lastCell=-1; return true; }
+		if(source !is this || tools.absolutePosition.isWithin(mousePos)) { lastCell=-1; return true; }
 		if(e.type == MET_Scrolled) { layer=clamp(layer+e.y,0,PAINT_LAYERS-1); lastCell=-1; refresh(); }
 		if(e.type == MET_Button_Down || e.type == MET_Moved) {
 			bool erase = e.type == MET_Button_Down ? e.button==1 : mouseRight;
@@ -154,6 +162,7 @@ class Painter : BaseGuiElement, FormationView {
 
 	bool onGuiEvent(const GuiEvent& e) override {
 		if(e.type != GUI_Clicked) return BaseGuiElement::onGuiEvent(e);
+		lastCell = -1;
 		if(e.caller is travelButton || e.caller is arrivalButton) {
 			if(editingArrival) arrivalName=title.text; else travelName=title.text;
 			editingArrival = e.caller is arrivalButton;
@@ -163,8 +172,12 @@ class Painter : BaseGuiElement, FormationView {
 			layer=clamp(layer+(e.caller is nextSlice ? 1 : -1),0,PAINT_LAYERS-1);
 			refresh();
 		} else if(e.caller is saveButton) {
+			if(!validPaintPresetName(title.text)) {
+				hint.text = "Name: 1–96 bytes.\nNo control characters.";
+				return true;
+			}
 			bool ok=savePaintPreset(title.text,layout());
-			hint.text = ok ? "Saved "+title.text : "Enter a preset name (1–96 bytes).";
+			hint.text = ok ? "Preset saved." : "Could not save preset.\nPainting kept in editor.";
 			if(ok) {
 				refreshPresets();
 				for(uint i=0;i<presets.itemCount;++i)
@@ -176,7 +189,11 @@ class Painter : BaseGuiElement, FormationView {
 				layout().decode(preset.layout.encode());
 				title.text=preset.name;
 				refresh();
-				hint.text="Loaded "+preset.name;
+				hint.text="Preset loaded.";
+			}
+			else {
+				refreshPresets();
+				hint.text="Could not load preset.\nPainting kept in editor.";
 			}
 		} else if(e.caller is closeButton) close();
 		else if(e.caller is flightButton) beginFlight();
@@ -216,8 +233,12 @@ class Painter : BaseGuiElement, FormationView {
 	}
 
 	void beginFlight() {
+		previousMouse=mousePos;
 		flying=true;
 		needsMovement = false;
+		pathTooDense = false;
+		recenterFlight = false;
+		for(uint i=0;i<held.length;++i) held[i]=false;
 		tools.visible=false;
 		setGuiFocus(this);
 		cursor=leader.position;
@@ -230,7 +251,10 @@ class Painter : BaseGuiElement, FormationView {
 	void endFlight(bool commit) {
 		if(commit) {
 			double gap=cursor.distanceTo(road.points.last);
-			if(gap > 0.01) road.record(cursor);
+			if(gap > 0.01 && !road.record(cursor)) {
+				pathTooDense = true;
+				return;
+			}
 			if(road.points.length < 2) {
 				needsMovement = true;
 				return;
@@ -240,17 +264,26 @@ class Painter : BaseGuiElement, FormationView {
 		flying=false;
 		for(uint i=0;i<held.length;++i) held[i]=false;
 		tools.visible=true;
+		mousePos=previousMouse;
 		if(commit) close();
 	}
 	bool update(double time) {
 		if(!leader.valid || leader.owner !is playerEmpire) return false;
 		if(!flying) return true;
-		if(!windowFocused) {
+		if(!windowFocused || !isAncestorOf(getGuiFocus())) {
 			for(uint i=0;i<held.length;++i) held[i]=false;
+			recenterFlight = true;
 			return true;
 		}
 		Camera@ cam=pilot.camera;
 		vec2i center=screenSize/2, delta=mousePos-center;
+		if(recenterFlight) {
+			// Alt-Tab and other focus changes move the desktop pointer. Do not
+			// turn the flight camera by that unrelated pointer displacement.
+			mousePos=center;
+			recenterFlight=false;
+			return true;
+		}
 		if(delta!=vec2i()) {
 			cam.yaw(-delta.x*0.0025,true);
 			cam.pitch(delta.y*0.0025,true);
@@ -266,20 +299,24 @@ class Painter : BaseGuiElement, FormationView {
 		if(v.lengthSQ > 0.001) {
 			needsMovement = false;
 			cursor+=v.normalized(sampleSpacing*(shiftKey?25.0:7.0)*min(time,0.1));
+			cursor.x=clamp(cursor.x,-1e7,1e7);
+			cursor.y=clamp(cursor.y,-1e7,1e7);
+			cursor.z=clamp(cursor.z,-1e7,1e7);
 			cam.move_abs(cursor-cam.finalLookAt);
 			cam.snapTranslation();
-			if(road.points.last.distanceTo(cursor) >= sampleSpacing) road.record(cursor);
+			if(road.points.last.distanceTo(cursor) >= sampleSpacing) pathTooDense=!road.record(cursor);
 		}
 		return true;
 	}
 	bool onKeyEvent(const KeyboardEvent& e, IGuiElement@ source) override {
-		if(e.type==KET_Key_Typed) return flying;
+		if(e.type==KET_Key_Typed) return true;
 		bool down=e.type==KET_Key_Down;
 		if(e.key==KEY_ESC) {
 			if(!down) { if(flying) endFlight(false); else close(); }
 			return true;
 		}
-		if(!flying) return BaseGuiElement::onKeyEvent(e,source);
+		// Keep object commands and overview hotkeys out of the modal painter.
+		if(!flying) return true;
 		if(e.key==KEY_ENTER) { if(!down) endFlight(true); return true; }
 		const array<int> keys={KEY_W,KEY_S,KEY_A,KEY_D,KEY_E,KEY_Q};
 		int index=keys.find(e.key);
@@ -294,6 +331,8 @@ class Painter : BaseGuiElement, FormationView {
 		ft.draw(pos=recti_area(10,86,screenSize.x-20,32),text="WASD fly   Q/E down/up   Shift boost   Mouse look   Enter issue order   Esc back",horizAlign=0.5,color=colors::White,stroke=colors::Black);
 		if(needsMovement)
 			ft.draw(pos=recti_area(10,114,screenSize.x-20,32),text="Fly from the starting point to draw a path.",horizAlign=0.5,color=colors::White,stroke=colors::Black);
+		else if(pathTooDense)
+			ft.draw(pos=recti_area(10,114,screenSize.x-20,32),text="Path is too tightly folded. Fly farther to finish, or press Esc to redraw.",horizAlign=0.5,color=colors::White,stroke=colors::Black);
 		for(uint i=0;i+1<road.points.length;++i) {
 			vec3d prev=road.points[i];
 			for(uint j=1;j<=4;++j) {

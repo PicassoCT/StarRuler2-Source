@@ -30,6 +30,16 @@ to issue the order. **Esc** returns to the painter. The flagship follows the
 recorded curve with its escorts facing along the flight path, then takes up the
 arrival formation facing the last view direction.
 
+The current prototype commands **one flagship and its support ships**. The
+core regression suite runs without graphics dependencies:
+
+```sh
+python3 tests/formation/run.py
+```
+
+See [formation flight status and acceptance checks](docs/formation-flight-status.md)
+for the implemented scope, validation limits, and remaining gameplay checks.
+
 ## Building the Game
 The Star Ruler 2.exe contained in the main folder is just a launcher. To run
 the game you will need to build the binary for your platform from source.
